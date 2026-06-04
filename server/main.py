@@ -80,6 +80,7 @@ class Order(BaseModel):
     actual_delivery: Optional[str] = None
     warehouse: Optional[str] = None
     category: Optional[str] = None
+    source: Optional[str] = None
 
 class DemandForecast(BaseModel):
     id: str
@@ -89,6 +90,7 @@ class DemandForecast(BaseModel):
     forecasted_demand: int
     trend: str
     period: str
+    unit_cost: Optional[float] = None
 
 class BacklogItem(BaseModel):
     id: str
@@ -119,6 +121,9 @@ class CreatePurchaseOrderRequest(BaseModel):
     unit_cost: float
     expected_delivery_date: str
     notes: Optional[str] = None
+
+class RestockingOrderRequest(BaseModel):
+    items: List[dict]
 
 # API endpoints
 @app.get("/")
@@ -303,6 +308,31 @@ def get_monthly_trends():
     result = list(months.values())
     result.sort(key=lambda x: x['month'])
     return result
+
+@app.post("/api/restocking-orders", response_model=Order)
+def submit_restocking_order(request: RestockingOrderRequest):
+    """Submit a restocking order based on demand forecast recommendations"""
+    from datetime import datetime, timedelta
+    order_date = datetime.now()
+    expected_delivery = order_date + timedelta(days=14)
+    new_id = str(len(orders) + 1)
+    total_value = sum(i["quantity"] * i["unit_price"] for i in request.items)
+    new_order = {
+        "id": new_id,
+        "order_number": f"RST-{order_date.year}-{str(len(orders) + 1).zfill(4)}",
+        "customer": "Internal Restock",
+        "items": request.items,
+        "status": "Processing",
+        "warehouse": "All",
+        "category": "Mixed",
+        "order_date": order_date.isoformat(),
+        "expected_delivery": expected_delivery.isoformat(),
+        "total_value": round(total_value, 2),
+        "actual_delivery": None,
+        "source": "restocking"
+    }
+    orders.append(new_order)
+    return new_order
 
 if __name__ == "__main__":
     import uvicorn
